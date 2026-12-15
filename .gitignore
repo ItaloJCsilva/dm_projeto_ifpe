@@ -96,3 +96,11 @@ Thumbs.db
 Desktop.ini
 opencode.json
 GUIA.MD
+# ==========================================================
+# Maven target em subpastas (backend/quizarena-api/target)
+# ==========================================================
+backend/**/target/
+backend/**/build/
+backend/**/out/
+backend/**/bin/
+backend/**/HELP.md

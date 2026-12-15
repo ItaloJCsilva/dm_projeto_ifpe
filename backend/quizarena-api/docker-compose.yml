@@ -1,0 +1,51 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: quizarena-mysql
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-quizarena}
+      MYSQL_USER: ${MYSQL_USER:-quizarena}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-quizarena123}
+    ports:
+      - "3306:3306"
+    volumes:
+      - quizarena_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  api:
+    build: .
+    container_name: quizarena-api
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-quizarena}?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-quizarena}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-quizarena123}
+      JWT_SECRET: ${JWT_SECRET:-minha-chave-secreta-super-segura-para-quizarena-jwt-2024-2025}
+      JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION:-900000}
+      JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-604800000}
+      QUIZARENA_GAME_REVEAL_DURATION_MS: ${GAME_REVEAL_DURATION_MS:-7000}
+      QUIZARENA_GAME_AUTO_ADVANCE: ${GAME_AUTO_ADVANCE:-true}
+      QUIZARENA_GAME_PLAYER_TOKEN_EXPIRATION_MS: ${GAME_PLAYER_TOKEN_EXPIRATION_MS:-43200000}
+      QUIZARENA_WEBSOCKET_ALLOWED_ORIGINS: ${WEBSOCKET_ALLOWED_ORIGINS:-*}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  quizarena_mysql_data:
