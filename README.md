@@ -140,6 +140,19 @@ docker compose up --build
 
 Opcionalmente copie `backend/quizarena-api/.env.example` para `.env` na mesma pasta do Compose para sobrescrever credenciais, segredo JWT e tempos da partida.
 
+### Banco de dados e usuários de teste
+
+Ao subir com `docker compose up --build`, o serviço `api` aguarda o MySQL ficar saudável (`depends_on: condition: service_healthy`) e o Hibernate cria/atualiza automaticamente as tabelas do schema `quizarena` (`spring.jpa.hibernate.ddl-auto=update`, configurável por `SPRING_JPA_HIBERNATE_DDL_AUTO`). Não é preciso executar migração manual.
+
+A API também cria automaticamente, de forma idempotente (somente se ainda não existirem), dois usuários com senha criptografada em BCrypt para testar a partida:
+
+| Usuário | E-mail | Senha | Uso sugerido |
+|---|---|---|---|
+| `host` | `host@quizarena.com` | `host123` | criar o quiz e hospedar a sala |
+| `player` | `player@quizarena.com` | `player123` | entrar na partida em outro aparelho/sessão |
+
+O seed é controlado por `quizarena.seed.enabled` (variável `QUIZARENA_SEED_ENABLED`, padrão `true` no Compose e desativado nos testes de integração). Usuários já existentes não são alterados nem duplicados.
+
 Para parar:
 
 ```bash
@@ -220,8 +233,8 @@ Fluxo para validar os quizzes no celular:
 
 Fluxo para validar uma partida ao vivo no celular:
 
-1. Em **Meus quizzes**, toque em **Hospedar** em um quiz com perguntas; confirme que o lobby do host mostra o PIN e aguarda jogadores.
-2. Em outro celular ou sessão do app, abra **Entrar na partida**, informe o PIN e um nome; confirme que o jogador aparece no lobby do host e que ambos veem as atualizações de participantes.
+1. Entre com o usuário de teste `host@quizarena.com` / `host123` (ou crie um usuário), crie um quiz com perguntas e, em **Meus quizzes**, toque em **Hospedar**; confirme que o lobby do host mostra o PIN e aguarda jogadores.
+2. Em outro celular ou sessão do app, entre com `player@quizarena.com` / `player123` (ou como convidado), abra **Entrar na partida**, informe o PIN e um nome; confirme que o jogador aparece no lobby do host e que ambos veem as atualizações de participantes.
 3. Inicie a partida pelo host; confira se pergunta, alternativas e cronômetro aparecem nos dois aparelhos e se o contador de respostas atualiza após uma resposta do jogador.
 4. Responda no aparelho do jogador; confirme o bloqueio de respostas duplicadas, o feedback tátil e, ao terminar a pergunta, a alternativa correta, os pontos recebidos e o ranking parcial.
 5. Repita até a última pergunta; confira o ranking final e o pódio/colocação nas telas do host e do jogador.
@@ -550,6 +563,6 @@ cd backend/quizarena-api
 
 ## Observações
 
-- Os testes de integração usam H2 em modo MySQL; o MySQL 8 real não foi executado no ambiente do agente porque não há daemon Docker disponível.
+- Os testes de integração usam H2 em modo MySQL (com o seed de usuários de teste desativado); para executar contra o MySQL 8 real, use o Docker Compose.
 - O broker STOMP é simples e em memória (adequado para uma instância da API); cronômetros também ficam em memória.
 - Salas com PIN, pontuação e ranking são persistidos nas tabelas `game_rooms`, `room_participants` e `player_answers`.
