@@ -35,6 +35,10 @@ public class User implements UserDetails {
     private String fullName;
 
     @Builder.Default
+    @Column(name = "experience_points", nullable = false)
+    private long experiencePoints = 0;
+
+    @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role = Role.PLAYER;

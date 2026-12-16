@@ -64,6 +64,12 @@ public class GameRoom {
     @Column(name = "finished_at")
     private Instant finishedAt;
 
+    @Column(name = "quiz_title_snapshot", length = 150)
+    private String quizTitleSnapshot;
+
+    @Column(name = "progress_awarded", nullable = false)
+    private boolean progressAwarded = false;
+
     @PrePersist
     protected void onCreate() {
         if (this.createdAt == null) {

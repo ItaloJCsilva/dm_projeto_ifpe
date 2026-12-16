@@ -26,4 +26,8 @@ public interface PlayerAnswerRepository extends JpaRepository<PlayerAnswer, Long
                                                                        @Param("questionId") Long questionId);
 
     long countByRoomIdAndQuestionId(Long roomId, Long questionId);
+
+    @EntityGraph(attributePaths = {"selectedOption", "participant", "question"})
+    @Query("SELECT a FROM PlayerAnswer a WHERE a.room.id = :roomId ORDER BY a.question.position ASC, a.participant.joinedAt ASC")
+    List<PlayerAnswer> findByRoomIdWithReportDetails(@Param("roomId") Long roomId);
 }

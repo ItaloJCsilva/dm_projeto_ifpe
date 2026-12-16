@@ -6,7 +6,9 @@ Aplicação mobile de quiz educacional em tempo real inspirada no Kahoot. Usuár
 
 ## Stack
 
-- **Mobile:** React Native + Expo + TypeScript + Expo Router
+- **Mobile:** React Native + Expo (SDK 58) + TypeScript + Expo Router
+- **Formulários (mobile):** React Hook Form + Zod + `@hookform/resolvers`
+- **Estado e dados (mobile):** TanStack Query + Zustand + Axios + expo-secure-store
 - **Backend:** Spring Boot 3.5 + Java 21 + Maven
 - **Banco:** MySQL 8
 - **Tempo real:** WebSocket + STOMP (broker simples em memória)
@@ -26,6 +28,15 @@ Aplicação mobile de quiz educacional em tempo real inspirada no Kahoot. Usuár
 │       └── docker-compose.yml
 ├── front/
 │   └── quiz/                # App Expo/React Native
+│       ├── src/
+│       │   ├── app/         # Rotas (Expo Router) e layouts protegidos
+│       │   ├── components/ui/ # Design system (botões, campos, cards...)
+│       │   ├── constants/   # Tema (cores, espaçamento, tipografia)
+│       │   ├── features/    # Código por feature (auth, quizzes)
+│       │   ├── hooks/       # Hooks compartilhados (tema, color scheme)
+│       │   └── lib/         # Axios, TanStack Query, env e formatação
+│       ├── app.json
+│       └── .env.example
 └── README.md
 ```
 
@@ -65,6 +76,51 @@ Aplicação mobile de quiz educacional em tempo real inspirada no Kahoot. Usuár
 - Dockerfile, `.dockerignore`, `.env.example` e Docker Compose com MySQL 8 + API
 - Testes de integração (REST + STOMP) com H2 em memória
 
+### Fase 4 — Mobile (base)
+
+- App Expo + React Native + TypeScript + Expo Router em `front/quiz`
+- Estrutura por features (`src/features/auth`) com infraestrutura em `src/lib` e design system em `src/components/ui`
+- Design system simples e tematizado (claro/escuro): tokens de cor, espaçamento, tipografia, botões, campos, cards, badges e banners
+- Login e cadastro integrados à API (`POST /api/auth/login` e `POST /api/auth/register`)
+- Cliente Axios com interceptor de JWT e renovação automática do access token usando refresh token
+- Sessão persistida com `expo-secure-store` (fallback para `localStorage` na web)
+- Zustand para o estado de autenticação e TanStack Query para dados do servidor (ex.: `GET /api/users/me`)
+- Rotas protegidas com `Stack.Protected` do Expo Router: login/cadastro para visitantes e área autenticada (`/` e `/perfil`)
+- Telas de login, cadastro, início e perfil com validação de formulário e mensagens de erro da API
+
+### Fase 5 — Mobile (quizzes)
+
+- Área autenticada com navegação em stack (`src/app/(app)`): início, **Meus quizzes**, **Explorar quizzes**, edição de quiz e editor de perguntas
+- Formulários com **React Hook Form + Zod** (`@hookform/resolvers`): quiz (título, descrição opcional e visibilidade) e pergunta (enunciado, tipo, tempo, pontos e alternativas)
+- Regras do formulário de pergunta: `MULTIPLE_CHOICE` com 2 a 6 alternativas, `TRUE_FALSE` com exatamente 2 (“Verdadeiro”/“Falso”), exatamente uma correta, sem textos duplicados, tempo de 5 a 120s e 100 a 2000 pontos
+- **Meus quizzes** (`GET /api/quizzes/mine`): busca com debounce, filtro de visibilidade (`Todos`/`Públicos`/`Privados`) e paginação de 10 itens
+- Criar, editar e excluir quizzes com diálogo de confirmação próprio (`ConfirmDialog` baseado em `Modal`, compatível com mobile e web)
+- **Editor de perguntas** (`GET /api/quizzes/{id}`): listar, adicionar, editar, excluir e reordenar perguntas (botões Subir/Descer via `PUT .../questions/reorder`)
+- **Explorar quizzes** (`GET /api/quizzes`): busca com debounce, paginação e tela de detalhe somente leitura; quando o quiz é do usuário, exibe atalho para o editor de perguntas
+- Novos componentes do design system: `SegmentedControl`, `ConfirmDialog` e campo de texto com suporte a múltiplas linhas
+- Cache e invalidação de dados com TanStack Query (`quizKeys`), com estados de carregamento, erro, vazio e página sem resultados
+- Dependências adicionadas: `react-hook-form`, `zod` e `@hookform/resolvers`
+
+### Fase 6 — Mobile (partida ao vivo)
+
+- Lobby do host em `/host/[pin]` e partida do jogador em `/play/[pin]`, com interfaces próprias para lobby, pergunta, resultado, ranking e encerramento
+- Criação da sala a partir de **Meus quizzes**; entrada do jogador por PIN, como convidado ou usando uma conta
+- Conexão STOMP com `@stomp/stompjs` em `/ws`, autenticada com o JWT do host ou o `playerToken` do jogador
+- Estado da partida ao vivo centralizado em Zustand, com atualização de participantes, respostas, resultados e rankings a partir dos eventos do servidor
+- Reconexão automática e sincronização do snapshot (`STATE_SYNC`) ao conectar novamente ou retornar ao app; sessão e token do jogador persistidos com `expo-secure-store`
+- Cronômetro sincronizado com o horário do servidor, usando `endsAt` e o desvio de relógio calculado na conexão/sincronização
+- Animações de transição e interação com `react-native-reanimated`, além de feedback tátil para respostas, resultados e eventos relevantes com `expo-haptics`
+- O host pode iniciar, encerrar pergunta, avançar, finalizar ou cancelar a partida; jogadores veem confirmação de resposta, pontuação e classificação
+
+### Fase 7 — Pontuação, histórico e relatórios
+
+- Perguntas, alternativas e título do quiz são guardados como snapshot por sala no início da partida, preservando o conteúdo usado em resultados históricos mesmo que o quiz seja alterado depois
+- Perfil do jogador com XP, total de partidas concluídas, total de acertos, conquistas e histórico paginado das partidas em que participou com uma conta
+- XP concedido uma única vez no encerramento: **10 XP por partida concluída + 5 XP por resposta correta**; convidados continuam nos resultados e relatórios, mas não recebem progresso de perfil
+- Conquistas persistidas: **Primeira partida**, **Veterano** (10 partidas), **Mente afiada** (50 acertos), **Campeão** (1º lugar) e **Partida perfeita** (acertar todas as perguntas)
+- Relatório do professor por quiz, restrito ao dono, com partidas concluídas, classificação, média de pontos e desempenho/distribuição por pergunta
+- Exportação autenticada em CSV, com uma linha para cada participante e pergunta, inclusive quando o participante não respondeu; o app baixa o arquivo na web e abre o compartilhamento do dispositivo em iOS/Android
+
 ## Como rodar
 
 ### Docker Compose (recomendado)
@@ -94,6 +150,97 @@ Para remover também os dados do banco:
 
 ```bash
 docker compose down -v
+```
+
+### App mobile com Expo Go (contra o backend no Docker)
+
+Pré-requisitos: Node.js 22.13+, Expo Go instalado no celular e celular na mesma rede Wi-Fi do computador.
+
+1. Suba o backend e o banco com Docker Compose:
+
+```bash
+cd backend/quizarena-api
+docker compose up --build -d
+# confirme que a API respondeu:
+curl http://localhost:8080/v3/api-docs
+```
+
+2. Descubra o IP local do computador na rede:
+
+```bash
+# Windows
+ipconfig
+
+# Linux
+hostname -I
+
+# macOS
+ipconfig getifaddr en0
+```
+
+3. No navegador do celular, acesse `http://<IP-DO-COMPUTADOR>:8080/v3/api-docs`. Se não abrir, o celular não conseguirá falar com a API: confirme que estão na mesma rede, libere a porta `8080` no firewall do Windows e verifique se o Docker está publicando a porta em `0.0.0.0`.
+
+4. Inicie o app Expo:
+
+```bash
+cd front/quiz
+npm install
+npx expo start --lan
+```
+
+Escaneie o QR code com o **Expo Go** (Android) ou com a câmera (iOS).
+
+Em desenvolvimento, o app resolve a URL da API automaticamente: usa o mesmo host do Metro (o IP do computador) na porta `8080`, por exemplo `http://192.168.0.10:8080`. Para sobrescrever, copie `front/quiz/.env.example` para `front/quiz/.env.local`, defina `EXPO_PUBLIC_API_URL=http://<IP>:8080` e recarregue o app (o valor é embutido no bundle).
+
+Observações:
+
+- A URL da API em uso aparece no card da tela inicial, junto ao status da conexão.
+- Não use `expo start --tunnel` com o backend local: o túnel só expõe o Metro, não a porta `8080`.
+- No emulador Android, se necessário, use `EXPO_PUBLIC_API_URL=http://10.0.2.2:8080`.
+- No Expo Go, o app funciona com HTTP na rede local. Builds de produção Android exigem HTTPS ou configuração de tráfego em texto claro.
+- O backend não configura CORS (não é necessário para o app nativo); a versão web do Expo precisaria de CORS liberado na API.
+- Para encerrar o backend: `docker compose down` na pasta `backend/quizarena-api`.
+
+Fluxo para validar no celular:
+
+1. Abra o app e toque em **Criar conta**; cadastre um usuário.
+2. O app deve entrar automaticamente na tela inicial exibindo nome, username, e-mail e perfil.
+3. Feche e reabra o Expo Go: a sessão deve continuar ativa (tokens no SecureStore).
+4. Toque no avatar para abrir o **Perfil** e confirme os dados retornados por `GET /api/users/me`.
+5. Toque em **Sair da conta** e confirme que volta para o login; tentar abrir `/perfil` sem sessão não deve funcionar.
+
+Fluxo para validar os quizzes no celular:
+
+1. Na tela inicial, toque em **Meus quizzes** e depois em **Novo quiz**; preencha título, descrição opcional e visibilidade e salve.
+2. Abra o quiz criado, entre no editor de perguntas e adicione uma pergunta de múltipla escolha e outra de verdadeiro/falso; teste a validação (alternativas duplicadas, mais de uma correta, campos fora dos limites).
+3. Edite uma pergunta, use **Subir/Descer** para reordenar e exclua uma pergunta confirmando no diálogo.
+4. Volte para **Meus quizzes** e teste a busca, o filtro `Todos`/`Públicos`/`Privados` e a paginação (quando houver mais de 10 quizzes).
+5. Abra **Explorar quizzes**, busque quizzes públicos, navegue pelas páginas e abra o detalhe de um quiz; confirme que quizzes de outros usuários não exibem o gabarito e que os seus mostram o atalho para o editor de perguntas.
+6. Edite o quiz (alterando dados ou visibilidade) e depois exclua-o em **Meus quizzes** ou na edição, confirmando no diálogo.
+
+Fluxo para validar uma partida ao vivo no celular:
+
+1. Em **Meus quizzes**, toque em **Hospedar** em um quiz com perguntas; confirme que o lobby do host mostra o PIN e aguarda jogadores.
+2. Em outro celular ou sessão do app, abra **Entrar na partida**, informe o PIN e um nome; confirme que o jogador aparece no lobby do host e que ambos veem as atualizações de participantes.
+3. Inicie a partida pelo host; confira se pergunta, alternativas e cronômetro aparecem nos dois aparelhos e se o contador de respostas atualiza após uma resposta do jogador.
+4. Responda no aparelho do jogador; confirme o bloqueio de respostas duplicadas, o feedback tátil e, ao terminar a pergunta, a alternativa correta, os pontos recebidos e o ranking parcial.
+5. Repita até a última pergunta; confira o ranking final e o pódio/colocação nas telas do host e do jogador.
+6. Durante uma pergunta, interrompa e restaure a conexão ou coloque o app em segundo plano e retorne; confirme a reconexão, a recuperação do estado da partida e a contagem regressiva alinhada ao servidor.
+
+Fluxo para validar histórico e relatórios da Fase 7:
+
+1. Conclua uma partida como usuário autenticado e confirme no **Perfil** o XP recebido (10 pela conclusão + 5 por acerto), estatísticas e nova entrada no histórico.
+2. Conclua partidas/acertos suficientes para desbloquear as conquistas e confira o registro no perfil; entre também como convidado e confirme que ele aparece no relatório, sem alterar XP/conquistas de uma conta.
+3. Na lista **Meus quizzes**, abra **Relatório do professor**; confira classificação e estatísticas das perguntas para cada partida concluída.
+4. Exporte o CSV e confirme que há uma linha por jogador e pergunta, inclusive as perguntas não respondidas; teste compartilhar/salvar no celular e download na web.
+5. Edite o título, texto ou ordem das perguntas depois de uma partida e confirme que o relatório histórico mantém os dados originais daquela sala.
+
+Verificação de qualidade do app:
+
+```bash
+cd front/quiz
+npm run typecheck
+npm run lint
 ```
 
 ### Execução local
@@ -136,6 +283,8 @@ No Swagger, clique em **Authorize** e informe o token para testar os endpoints p
 | Método | Endpoint | Descrição |
 |---|---|---|
 | GET | `/api/users/me` | Dados do usuário autenticado |
+| GET | `/api/users/me/progress` | XP, estatísticas e conquistas do jogador autenticado |
+| GET | `/api/users/me/history` | Histórico paginado de partidas concluídas (`page`, `size`) |
 | GET | `/api/users/{id}` | Buscar usuário por ID (ADMIN) |
 
 ### Quizzes
@@ -148,6 +297,8 @@ No Swagger, clique em **Authorize** e informe o token para testar os endpoints p
 | GET | `/api/quizzes/{id}` | Detalhar quiz com perguntas e opções |
 | PUT | `/api/quizzes/{id}` | Atualizar quiz (dono) |
 | DELETE | `/api/quizzes/{id}` | Excluir quiz (dono) |
+| GET | `/api/quizzes/{id}/report` | Relatório agregado das partidas concluídas (dono) |
+| GET | `/api/quizzes/{id}/report.csv` | Exportar uma linha por participante/pergunta, inclusive sem resposta (dono) |
 
 Parâmetros de listagem: `search`, `page` (inicia em 0), `size` (1–50), `sort` (`createdAt`, `updatedAt`, `title`) e `direction` (`asc`/`desc`). Em `/mine` também existe `visibility` (`PUBLIC`/`PRIVATE`). Valores de enum são aceitos sem diferenciar maiúsculas de minúsculas.
 

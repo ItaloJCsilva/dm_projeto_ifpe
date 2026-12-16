@@ -4,8 +4,10 @@ import com.quizarena.quizarena_api.dto.request.QuizRequest;
 import com.quizarena.quizarena_api.dto.response.PageResponse;
 import com.quizarena.quizarena_api.dto.response.QuizDetailResponse;
 import com.quizarena.quizarena_api.dto.response.QuizSummaryResponse;
+import com.quizarena.quizarena_api.dto.response.TeacherReportResponse;
 import com.quizarena.quizarena_api.entity.QuizVisibility;
 import com.quizarena.quizarena_api.service.QuizService;
+import com.quizarena.quizarena_api.service.TeacherReportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -14,10 +16,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 
 @RestController
 @RequestMapping("/api/quizzes")
@@ -26,6 +32,7 @@ import java.net.URI;
 public class QuizController {
 
     private final QuizService quizService;
+    private final TeacherReportService teacherReportService;
 
     @PostMapping
     @Operation(summary = "Criar quiz",
@@ -93,6 +100,25 @@ public class QuizController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         quizService.delete(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{id}/report")
+    @Operation(summary = "Relatório das partidas concluídas de um quiz",
+            description = "Somente o dono do quiz pode consultar o relatório.")
+    public ResponseEntity<TeacherReportResponse> getReport(@PathVariable Long id) {
+        return ResponseEntity.ok(teacherReportService.getReport(id));
+    }
+
+    @GetMapping(value = "/{id}/report.csv", produces = "text/csv")
+    @Operation(summary = "Exportar relatório detalhado do quiz em CSV",
+            description = "Inclui uma linha por jogador e pergunta, mesmo quando não houve resposta.")
+    public ResponseEntity<String> exportReportCsv(@PathVariable Long id) {
+        String filename = "quizarena-quiz-" + id + "-report.csv";
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(filename, StandardCharsets.UTF_8).build().toString())
+                .body(teacherReportService.exportCsv(id));
     }
 
     private Pageable buildPageable(int page, int size, String sort, String direction) {

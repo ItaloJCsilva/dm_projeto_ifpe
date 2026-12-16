@@ -34,6 +34,8 @@ public class GameEngine {
     private final ScoreCalculator scoreCalculator;
     private final GameProperties properties;
     private final Clock clock;
+    private final PlayerProgressService playerProgressService;
+    private final RoomQuestionSnapshotRepository snapshotRepository;
 
     public GameOutcome start(String pin, Long hostUserId) {
         GameRoom room = getRoom(pin);
@@ -52,6 +54,8 @@ public class GameEngine {
 
         Instant now = Instant.now(clock);
         room.setStartedAt(now);
+        room.setQuizTitleSnapshot(room.getQuiz().getTitle());
+        snapshotRepository.saveAll(createQuestionSnapshots(room, questions));
         GameOutcome outcome = new GameOutcome(pin);
         outcome.addBroadcast(RoomEventType.GAME_STARTED, GameStartedResponse.builder()
                 .pin(pin)
@@ -61,6 +65,30 @@ public class GameEngine {
                 .build());
         startQuestion(room, questions, 0, now, outcome);
         return outcome;
+    }
+
+    private List<RoomQuestionSnapshot> createQuestionSnapshots(GameRoom room, List<Question> questions) {
+        return questions.stream().map(question -> {
+            RoomQuestionSnapshot snapshot = new RoomQuestionSnapshot();
+            snapshot.setRoom(room);
+            snapshot.setSourceQuestionId(question.getId());
+            snapshot.setText(question.getText());
+            snapshot.setType(question.getType());
+            snapshot.setTimeLimitSeconds(question.getTimeLimitSeconds());
+            snapshot.setPoints(question.getPoints());
+            snapshot.setPosition(question.getPosition());
+            question.getOptions().stream()
+                    .sorted(java.util.Comparator.comparingInt(AnswerOption::getPosition))
+                    .forEach(option -> {
+                        RoomOptionSnapshot optionSnapshot = new RoomOptionSnapshot();
+                        optionSnapshot.setSourceOptionId(option.getId());
+                        optionSnapshot.setText(option.getText());
+                        optionSnapshot.setPosition(option.getPosition());
+                        optionSnapshot.setCorrect(option.isCorrect());
+                        snapshot.addOption(optionSnapshot);
+                    });
+            return snapshot;
+        }).toList();
     }
 
     public GameOutcome next(String pin, Long hostUserId) {
@@ -140,6 +168,7 @@ public class GameEngine {
         room.setFinishedAt(now);
         room.setRevealEndsAt(null);
         roomRepository.save(room);
+        playerProgressService.awardCompletedMatch(room, participants, questions.size());
 
         outcome.addBroadcast(RoomEventType.GAME_FINISHED, GameFinishedResponse.builder()
                 .pin(room.getPin())
