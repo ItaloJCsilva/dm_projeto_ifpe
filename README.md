@@ -136,7 +136,7 @@ docker compose up --build
 - WebSocket/STOMP: `ws://localhost:8080/ws`
 - Swagger UI: `http://localhost:8080/swagger-ui.html`
 - OpenAPI JSON: `http://localhost:8080/v3/api-docs`
-- MySQL: `localhost:3306` (banco `quizarena`, usuário `quizarena`, senha `quizarena123`)
+- MySQL: `localhost:3307` (banco `quizarena`, usuário `quizarena`, senha `quizarena123`) — porta do host configurável via `MYSQL_HOST_PORT`; use `3306` se não houver MySQL local ocupando a porta
 
 Opcionalmente copie `backend/quizarena-api/.env.example` para `.env` na mesma pasta do Compose para sobrescrever credenciais, segredo JWT e tempos da partida.
 

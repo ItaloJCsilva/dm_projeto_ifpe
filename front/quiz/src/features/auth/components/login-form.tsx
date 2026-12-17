@@ -56,7 +56,7 @@ export function LoginForm() {
 
       <TextField
         label="Username ou e-mail"
-        placeholder="ex.: italo ou italo@email.com"
+        placeholder="ex.: email@email.com"
         value={values.usernameOrEmail}
         onChangeText={(text) => updateField('usernameOrEmail', text)}
         error={errors.usernameOrEmail}
